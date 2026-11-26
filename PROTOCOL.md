@@ -5,8 +5,10 @@ Device under test: **Growatt VITA 500 PRO**
 - WiFi module MAC `9C:9E:6E:XX:XX:XX` (Espressif, no open TCP ports)
 - datalog SN reported by the device: `0JARXXXXXX`
 
-Source: decompiled MyGro APK (`com.growatt.mygro`). Everything below is **validated against
-the decompiled code AND against live BLE traffic** from this device.
+Source: decompiled MyGro APK **2.9.3** (`com.growatt.mygro`), diffed against
+2.9.2 — the register map and protocol are unchanged between both versions.
+Everything below is **validated against the decompiled code AND against live
+BLE traffic** from this device.
 
 The app talks to this device through **protocol version 7 (AES-CBC)** — *not* version 5 (XOR).
 Proof: the reply to the BLE-key handshake is `00 18 00 07 00 0F 01 18 …`, i.e. `reply[3] == 0x07`
