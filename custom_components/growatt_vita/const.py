@@ -175,8 +175,8 @@ SENSORS: tuple[SensorDescription, ...] = (
         "expansion_temperature", 192, "Expansion battery temperature", "temperature",
         "measurement", "°C",
     ),
-    # Reg 190 is a guess (neighbour of 189 SoC / 191 output): the app showed
-    # expansion input 350 W while charging. Verify against the app.
+    # Reg 190: confirmed against the app (expansion input 350 W while charging,
+    # HA showed 345 W).
     SensorDescription(
         "expansion_input_power", 190, "Expansion battery input power", "power",
         "measurement", "W",

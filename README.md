@@ -73,6 +73,7 @@ Confirmed against the official app (Infinity 2000 Pro + 1 expansion battery):
 | Expansion battery | sensor | 189 | SoC, % |
 | Temperature | sensor | 26 | main battery, 0.1 °C |
 | Expansion battery temperature | sensor | 192 | °C |
+| Expansion battery input power | sensor | 190 | W |
 | Expansion battery output power | sensor | 191 | W |
 | Main battery remaining runtime | sensor | 31 | min → h |
 | Expansion battery remaining runtime | sensor | 204 | min → h |
@@ -83,13 +84,9 @@ Confirmed against the official app (Infinity 2000 Pro + 1 expansion battery):
 | Input / Output power | sensor | 61 / 62 | W |
 | Other power sensors, switches, energy counters | | see upstream | |
 
-Not yet confirmed (inferred; unavailable / `0xFFFF` while discharging):
-
-| Entity | Register |
-|--------|---------:|
-| Main battery time to full | 30 |
-| Expansion battery time to full | 203 |
-| Total time to full | 38 |
+Time to full (unavailable / `0xFFFF` while discharging): main battery (reg 30)
+and expansion battery (reg 203) matched the app while charging. Total time to
+full (reg 38) is the sum of the two, not a parallel estimate.
 
 The charge-limit range (400–1800 W, step 100) is what the official app wrote
 in a capture; the real limits of the firmware may be wider.

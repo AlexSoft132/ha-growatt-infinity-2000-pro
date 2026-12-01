@@ -12,7 +12,7 @@ Fork of davidhdz/ha_growatt_vita 0.2.1 for the Growatt INFINITY 2000 PRO.
   key-request token), selected by `PROTOCOL = 5`. v7 code is kept.
 - Expansion battery sensors: SoC (reg 189), temperature (192), output power
   (191), remaining runtime (204), plus total remaining runtime (39).
-- Inferred time-to-full sensors (regs 30, 203, 38) and battery voltage (17).
+- Expansion battery input power (reg 190), time-to-full sensors (regs 30, 203, 38) and battery voltage (17).
 - `number` platform: AC charging power limit (holding register 44, FC6).
 - Holding-register reads (FC3) in the BLE client.
 - `FrameAssembler` for replies split over several notifications.
