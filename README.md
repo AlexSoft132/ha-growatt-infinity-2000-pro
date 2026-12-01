@@ -88,8 +88,9 @@ Time to full (unavailable / `0xFFFF` while discharging): main battery (reg 30)
 and expansion battery (reg 203) matched the app while charging. Total time to
 full (reg 38) is the sum of the two, not a parallel estimate.
 
-The charge-limit range (400–1800 W, step 100) is what the official app wrote
-in a capture; the real limits of the firmware may be wider.
+Writing the charge limit and switching AC, DC and USB outputs on and off were
+confirmed on real hardware. The charge-limit range (400–1800 W, step 100) is what
+the official app wrote in a capture; the real limits of the firmware may be wider.
 
 ## Notes on control
 

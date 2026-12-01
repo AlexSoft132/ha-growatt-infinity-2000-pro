@@ -216,8 +216,9 @@ SENSORS: tuple[SensorDescription, ...] = (
 SWITCH_SETTLE_SECONDS = 2.5
 
 # Control registers (Modbus FC6), from OutPut2000ProPresenter (this unit's
-# profile). Writes are TOGGLES: the value is ignored, so the entity reads the
-# state register and only writes when a change is needed. Confirmed live.
+# profile). On the Infinity 2000 Pro the written value is honoured (on_value to
+# switch on, 0 to switch off); the entity still reads the state register first
+# and only writes when a change is needed. AC, DC and USB confirmed live.
 SWITCHES: tuple[SwitchDescription, ...] = (
     SwitchDescription("ac_output", 0, 256, 11, "AC output", "mdi:power-plug"),
     SwitchDescription("usb_output", 80, 1, 8, "USB output", "mdi:usb"),
