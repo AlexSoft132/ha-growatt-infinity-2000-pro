@@ -355,3 +355,44 @@ and reproduce the device traffic above. Self-test: round-tripping a built FC4 re
 - **MyGro app crash (details screen)**: `VitaOutPutFragment` calls `getBleData()` (`Data04`)
   getters `getUsbSwitchStatus`/`getDcCigarStatus`/`getLedStatus`/`getBoostStatus`/
   `getBrightnessProgress`; none have a v7 branch, so in v7 they read the null v5 buffer → NPE.
+
+
+## 9. v5 transport (Growatt INFINITY 2000 PRO)
+
+Added in the 2000 Pro fork. The 2000 Pro advertises GATT `FF02` = `GRT3` and uses
+protocol **v5**, not the v7/AES framing above. Derived from an HCI snoop capture
+of the official app; all captured requests are reproduced byte-exact by
+`protocol.py`.
+
+```
+00 01 | 00 05 | data_length(2) | addr(01) | fn | XOR("Growatt")(payload) | CRC16-modbus (big-endian)
+```
+
+- `fn`: `0x17` Modbus, `0x18` key/setting. Total frame length = `data_length + 8`.
+- `data_length` = Modbus RTU length + 14 (Modbus) or bean length + 16 (key request).
+- Payload (before masking) = datalogger SN (10 bytes) + length (2) + Modbus RTU frame.
+  The mask is the ASCII key `Growatt` repeated over the payload.
+- The CRC covers every byte before it.
+- Key request bean = `i2b(54) i2b(32) token`; success is `plain[12] == 0` in the reply.
+- Replies up to ~280 bytes arrive in one notification when MTU is ~500
+  (ESPHome Bluetooth proxy); a reassembler is used regardless.
+
+App polling: FC3 holding 0..107, FC4 input 0..124, FC4 input 125..215.
+
+### 9.1 Behaviour differences on the 2000 Pro
+
+- FC6 writes **honour the value** (DC output: reg 90 = 1 on / 0 off; state in reg 126).
+- AC charging power limit: holding reg **44** (W), written with FC6 (app range seen: 400-1800).
+
+### 9.2 Registers (input, FC4) confirmed against the app
+
+| Reg | Meaning |
+|----:|---------|
+| 31 | main battery remaining runtime, min |
+| 39 | total remaining runtime, min (= reg 31 + reg 204) |
+| 189 | expansion battery SoC, % |
+| 191 | expansion battery output power, W |
+| 192 | expansion battery temperature, degC |
+| 204 | expansion battery remaining runtime, min |
+
+Inferred, unverified (0xFFFF while discharging): 30, 38, 203 (time to full).

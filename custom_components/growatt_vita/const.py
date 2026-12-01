@@ -106,7 +106,7 @@ SENSORS: tuple[SensorDescription, ...] = (
     SensorDescription(
         "remaining_time",
         31,
-        "Remaining runtime",
+        "Main battery remaining runtime",
         "duration",
         "measurement",
         "h",
@@ -157,6 +157,51 @@ SENSORS: tuple[SensorDescription, ...] = (
         "Emergency light",
         icon="mdi:lightbulb",
         value_map={0: "off", 1: "steady", 2: "flashing"},
+    ),
+    # --- Expansion battery and per-battery times (Infinity 2000 Pro) ---
+    # Matched against the official app (screenshot at 18:40, discharging):
+    #   reg 31  main battery discharge time, min   (app 19h48 = 1188)
+    #   reg 204 expansion battery discharge time   (app 22h00 = 1320)
+    #   reg 39  total discharge time               (app 41h48 = 2508)
+    #   reg 189 expansion SOC %                    (app 99%)
+    #   reg 192 expansion temperature, degC        (app 30)
+    #   reg 191 expansion output power, W          (app 90 W)
+    # Charge-time registers 30 / 38 / 203 are inferred (0xFFFF while
+    # discharging, mirror the discharge-time registers) - verify while charging.
+    SensorDescription(
+        "expansion_soc", 189, "Expansion battery", "battery", "measurement", "%"
+    ),
+    SensorDescription(
+        "expansion_temperature", 192, "Expansion battery temperature", "temperature",
+        "measurement", "°C",
+    ),
+    SensorDescription(
+        "expansion_output_power", 191, "Expansion battery output power", "power",
+        "measurement", "W",
+    ),
+    SensorDescription(
+        "expansion_remaining_time", 204, "Expansion battery remaining runtime",
+        "duration", "measurement", "h", scale=1 / 60, icon="mdi:timer-sand",
+    ),
+    SensorDescription(
+        "total_remaining_time", 39, "Total remaining runtime", "duration",
+        "measurement", "h", scale=1 / 60, icon="mdi:timer-sand",
+    ),
+    SensorDescription(
+        "main_charge_time", 30, "Main battery time to full", "duration",
+        "measurement", "h", scale=1 / 60, icon="mdi:timer-outline",
+    ),
+    SensorDescription(
+        "expansion_charge_time", 203, "Expansion battery time to full", "duration",
+        "measurement", "h", scale=1 / 60, icon="mdi:timer-outline",
+    ),
+    SensorDescription(
+        "total_charge_time", 38, "Total time to full", "duration",
+        "measurement", "h", scale=1 / 60, icon="mdi:timer-outline",
+    ),
+    SensorDescription(
+        "battery_voltage", 17, "Battery voltage", "voltage", "measurement", "V",
+        scale=0.01,
     ),
 )
 

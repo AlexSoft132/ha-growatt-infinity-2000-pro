@@ -1,4 +1,4 @@
-"""BLE client for the Growatt portable power station (v7 protocol)."""
+"""BLE client for the Growatt portable power station (v5/v7 protocol)."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from homeassistant.core import HomeAssistant
 from .const import CHAR_RX_TX_UUID
 from .protocol import (
     FC_READ,
+    FC_READ_HOLDING,
     FUN_MODBUS,
     FUN_SETTING,
+    FrameAssembler,
     build_key_request,
     build_read,
     build_write_fc06,
@@ -29,21 +31,24 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class GrowattVitaClient:
-    """Persistent BLE connection with a v7 handshake and frame queue."""
+    """Persistent BLE connection with a handshake and frame queue."""
 
     def __init__(self, hass: HomeAssistant, address: str) -> None:
         self._hass = hass
         self._address = address
         self._client: BleakClient | None = None
         self._queue: asyncio.Queue[bytes] = asyncio.Queue()
+        self._assembler = FrameAssembler()
         self._lock = asyncio.Lock()
         self._key_ok = False
 
     def _on_notify(self, _sender, data: bytearray) -> None:
-        frame = bytes(data)
-        if len(frame) < 10:
-            return
-        self._queue.put_nowait(frame)
+        chunk = bytes(data)
+        _LOGGER.debug("RX len=%d hex=%s", len(chunk), chunk.hex())
+        for frame in self._assembler.feed(chunk):
+            if len(frame) < 10:
+                continue
+            self._queue.put_nowait(frame)
 
     async def _connect(self) -> None:
         ble_device = bluetooth.async_ble_device_from_address(
@@ -54,7 +59,9 @@ class GrowattVitaClient:
         self._client = await establish_connection(
             BleakClient, ble_device, self._address, max_attempts=3
         )
+        _LOGGER.debug("Connected, MTU=%s", getattr(self._client, "mtu_size", "?"))
         self._queue = asyncio.Queue()
+        self._assembler.reset()
         await self._client.start_notify(CHAR_RX_TX_UUID, self._on_notify)
         self._key_ok = False
 
@@ -72,6 +79,8 @@ class GrowattVitaClient:
         # Drain stale frames (e.g. the 15-byte hello packet).
         while not self._queue.empty():
             self._queue.get_nowait()
+        self._assembler.reset()
+        _LOGGER.debug("TX len=%d hex=%s", len(frame), frame.hex())
         await self._client.write_gatt_char(CHAR_RX_TX_UUID, frame, response=True)
         loop = asyncio.get_running_loop()
         deadline = loop.time() + timeout
@@ -82,13 +91,14 @@ class GrowattVitaClient:
             reply = await asyncio.wait_for(self._queue.get(), remaining)
             if fun_code(reply) == expected_fun:
                 return reply
+            _LOGGER.debug("Ignored frame fun=0x%02x", fun_code(reply) or 0)
 
     async def _ensure_session(self) -> None:
         async with self._lock:
             if self._client is None or not self._client.is_connected:
                 await self._connect()
             if not self._key_ok:
-                reply = await self._send_and_wait(build_key_request(), FUN_SETTING, 5.0)
+                reply = await self._send_and_wait(build_key_request(), FUN_SETTING, 10.0)
                 if decode_key_success(reply) is not True:
                     raise RuntimeError("BLE key handshake failed")
                 self._key_ok = True
@@ -107,6 +117,17 @@ class GrowattVitaClient:
         await self._ensure_session()
         async with self._lock:
             return await self._read_block_locked(start, count)
+
+    async def async_read_holding(self, start: int, count: int) -> list[int]:
+        """Read holding registers (Modbus FC3), e.g. settings such as charge limit."""
+        await self._ensure_session()
+        async with self._lock:
+            frame = build_read(FC_READ_HOLDING, start, count)
+            reply = await self._send_and_wait(frame, FUN_MODBUS, 5.0)
+        regs = decode_registers(reply)
+        if regs is None:
+            raise RuntimeError("Malformed reply")
+        return regs
 
     async def async_read_all(self) -> list[int]:
         """Read the full BLE block: registers 0..124 then 125..215."""
@@ -149,7 +170,11 @@ class GrowattVitaClient:
                 regs = await self._read_block_locked(state_register, 1)
                 if bool(regs[0]) == desired:
                     return False
-            frame = build_write_fc06(register, value)
+            # Infinity 2000 Pro (v5) honours the written value: the app writes
+            # 1 to turn DC output on and 0 to turn it off (verified in a btsnoop
+            # capture). Writing the "on" value to switch off would turn it back on.
+            write_value = value if desired else 0
+            frame = build_write_fc06(register, write_value)
             reply = await self._send_and_wait(frame, FUN_MODBUS, 5.0)
             echoed = decode_write_reply(reply)
             if echoed is None or echoed[0] != register:

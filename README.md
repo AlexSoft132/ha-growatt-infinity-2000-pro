@@ -1,115 +1,138 @@
-# Growatt Portable Power Station (BLE)
+# Growatt Infinity 2000 Pro (BLE) — Home Assistant
 
-> **AI-assisted:** This integration was developed with the help of AI
-> (OpenCode, running DeepSeek V4.1 Flash Free). All code, protocol analysis
-> and documentation were reviewed and validated by the maintainer against
-> real hardware.
+> **Fork of [davidhdz/ha_growatt_vita](https://github.com/davidhdz/ha_growatt_vita)**
+> (MIT). The original integration speaks the *v7 AES* BLE protocol and was
+> validated on a VITA 500 PRO. This fork adds support for the
+> **Growatt INFINITY 2000 PRO** (protocol **v5**, GATT `FF02` reads `GRT3`),
+> its **expansion battery**, and an **AC charging power limit** control.
+> Many thanks to David H for the original work, the register map and
+> `PROTOCOL.md`.
+
+> **AI-assisted:** the v5 support, expansion-battery registers and charge limit
+> were reverse-engineered from a Bluetooth HCI capture of the official Growatt
+> app and developed with the help of AI (Claude). Everything marked
+> *confirmed* below was checked against the app on real hardware.
 
 A Home Assistant custom integration for **Growatt portable power stations**
-(VITA / Infinity series) that speak the **v7 AES BLE protocol** over the
-`FF01`/`FF02` GATT service — no cloud, no dongle.
-
-Reverse-engineered and validated against a **Growatt VITA 500 PRO**
-(`INFINITY 2000 PRO` register profile). See [`PROTOCOL.md`](PROTOCOL.md) for the
-full protocol write-up.
+over Bluetooth LE — no cloud, no dongle.
 
 > ⚠️ The device accepts **only one BLE connection at a time**. While Home
 > Assistant is connected the phone app cannot connect, and vice-versa.
 
-## Features
+## What is different from upstream
 
-- Local (BLE) polling, no cloud account required.
-- Read-only sensors: battery SoC, temperature, AC/DC/USB/solar power, AC input
-  & output voltage/frequency, remaining runtime, fault/warning flags and the
-  emergency-LED mode.
-- Energy counters (kWh) for AC output, AC input, solar input, DC output and
-  USB, derived by integrating the power readings over time.
-- Switches: AC output, USB output, DC / 12 V car output and Power boost (Watt+).
+| | upstream 0.2.1 | this fork |
+|---|---|---|
+| Protocol | v7 (AES) | **v5 (XOR `"Growatt"`)**, selected with `PROTOCOL = 5` in `protocol.py` (v7 code kept) |
+| Expansion battery | – | SoC, temperature, output power, remaining runtime |
+| Runtime | main battery only | per battery **and total** (matches the app) |
+| Charge limit | – | `number` entity, AC charging power limit (400–1800 W) |
+| Switch off | wrote the "on" value (turned it back on) | writes `0`; the Infinity 2000 Pro honours the value |
+| Polling | one failure → unavailable | 3 attempts with reconnect |
+
+The integration `domain` is still `growatt_vita`, so an existing config entry
+keeps working. **Do not install this fork and the upstream integration at the
+same time** — they share the domain.
 
 ## Requirements
 
 - Home Assistant 2024.10 or newer.
-- A Bluetooth adapter reachable by HA (onboard, USB dongle or an ESPHome
-  Bluetooth proxy).
+- A Bluetooth adapter reachable by HA. An **ESPHome Bluetooth proxy**
+  (ESP32, `bluetooth_proxy: active: true`) is recommended: replies are up to
+  ~280 bytes and need an MTU of ~500, which proxies negotiate and some USB
+  adapters do not (they stay at 23).
 - The power station must be powered on and within range.
 
 ## Installation
 
-### HACS (recommended)
+### HACS
 
-1. In HACS → **Integrations** → ⋮ → **Custom repositories**.
-2. Add the URL of this repository, category **Integration**.
-3. Install **Growatt Portable Power Station (BLE)** and restart Home Assistant.
-
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=davidhdz&repository=ha_growatt_vita&category=integration)
-[![Validate](https://github.com/davidhdz/ha_growatt_vita/actions/workflows/validate.yml/badge.svg)](https://github.com/davidhdz/ha_growatt_vita/actions/workflows/validate.yml)
+1. HACS → ⋮ → **Custom repositories**.
+2. Add `https://github.com/AlexSoft132/ha-growatt-infinity-2000-pro`, category
+   **Integration**.
+3. Install **Growatt Infinity 2000 Pro (BLE)** and restart Home Assistant.
 
 ### Manual
 
-Copy the `custom_components/growatt_vita` folder into your HA `config`
-directory and restart Home Assistant.
+Copy `custom_components/growatt_vita` into your HA `config` directory and
+restart.
 
 ## Configuration
 
-The device is auto-discovered over Bluetooth (`manufacturer_id 14919`).
-Accept the discovered card, or add it manually via
-**Settings → Devices & Services → Add Integration → Growatt Portable Power
-Station (BLE)** and enter its Bluetooth (MAC) address.
+The device is auto-discovered over Bluetooth (`manufacturer_id 14919`), or add
+it manually via **Settings → Devices & Services → Add Integration** with its
+MAC address.
 
 ## Entities
 
+Confirmed against the official app (Infinity 2000 Pro + 1 expansion battery):
+
 | Entity | Type | Register | Notes |
 |--------|------|---------:|-------|
-| Battery | sensor | 18 | State of charge, % |
-| Temperature | sensor | 26 | °C |
+| Battery | sensor | 18 | main battery SoC, % |
+| Expansion battery | sensor | 189 | SoC, % |
+| Temperature | sensor | 26 | main battery, 0.1 °C |
+| Expansion battery temperature | sensor | 192 | °C |
+| Expansion battery output power | sensor | 191 | W |
+| Main battery remaining runtime | sensor | 31 | min → h |
+| Expansion battery remaining runtime | sensor | 204 | min → h |
+| Total remaining runtime | sensor | 39 | min → h (= 31 + 204) |
+| AC charging power limit | number | 44 (holding) | W, FC6 write |
 | AC input voltage / frequency | sensor | 20 / 21 | V / Hz |
 | AC output voltage / frequency | sensor | 22 / 23 | V / Hz |
 | Input / Output power | sensor | 61 / 62 | W |
-| AC output power | sensor | 9 | W (32-bit) |
-| Solar / car input power | sensor | 3 | W (32-bit) |
-| AC charging power | sensor | 36 | W (32-bit) |
-| DC / USB-A / USB-C power | sensor | 5, 55-59, 63 | W |
-| Remaining runtime | sensor | 31 | h, shown as `Xh Ym` (unknown while on grid) |
-| Fault code / Warnings | sensor | 40 / 41-43 | |
-| Emergency light | sensor | 144 | `off` / `steady` / `flashing` (read-only) |
-| AC output | switch | 0 | state reg 11 |
-| USB output | switch | 80 | state reg 8 |
-| DC output | switch | 90 | state reg 126 |
-| Power boost | switch | 89 | no read-back (optimistic) |
-| AC output energy | sensor | ∫ 9 | kWh, computed |
-| AC input energy | sensor | ∫ 36 | kWh, computed |
-| Solar input energy | sensor | ∫ 3 | kWh, computed |
-| DC output energy | sensor | ∫ 5 | kWh, computed |
-| USB energy | sensor | ∫ 55-59, 63 | kWh, computed |
+| Other power sensors, switches, energy counters | | see upstream | |
+
+Not yet confirmed (inferred; unavailable / `0xFFFF` while discharging):
+
+| Entity | Register |
+|--------|---------:|
+| Main battery time to full | 30 |
+| Expansion battery time to full | 203 |
+| Total time to full | 38 |
+
+The charge-limit range (400–1800 W, step 100) is what the official app wrote
+in a capture; the real limits of the firmware may be wider.
 
 ## Notes on control
 
-The firmware treats an **FC6 write to a control register as a toggle** (the
-written value is ignored), so the integration reads the state register first and
-only writes when a change is needed.
+On the **Infinity 2000 Pro the written value is honoured** (the app writes `1`
+to switch DC output on and `0` to switch it off). The integration reads the
+state register first and writes only when a change is needed.
 
-The emergency LED is **status-only**: it is driven by the physical button, and
-BLE writes to its registers are rejected by the firmware (Modbus exception
-`0x86 0x01`).
+The emergency LED is status-only (driven by the physical button).
 
-## Energy dashboard
+## Do not switch off USB output on the power station
 
-The device has no kWh register, so the integration derives energy by
-integrating the power sensors over time (trapezoidal rule, 30 s polling). The
-counters survive restarts and skip gaps longer than 90 s.
+If your ESP32 Bluetooth proxy is powered from the station's USB port, switching
+USB output off also switches the proxy off and Home Assistant loses control.
 
-Suggested mapping in **Settings → Dashboards → Energy**:
+## Protocol
 
-| Dashboard field | Sensor |
-|-----------------|--------|
-| Solar production | `sensor..._solar_input_energy` |
-| Grid consumption | `sensor..._ac_input_energy` (only when plugged into the grid) |
-| Individual devices | `sensor..._ac_output_energy` (+ `_dc_output_energy` / `_usb_energy`) |
+See [`PROTOCOL.md`](PROTOCOL.md); the v5 frame layout is documented there
+(section *v5 (Infinity 2000 Pro)*).
 
-Do not use both the input and output counters as "consumption" at the same
-time, or the dashboard will double-count.
+## License and credits
 
-## Disclaimer
+MIT, see [`LICENSE`](LICENSE). Original work © David H
+([davidhdz/ha_growatt_vita](https://github.com/davidhdz/ha_growatt_vita)).
+Unofficial, not affiliated with Growatt. Use at your own risk.
 
-This is an unofficial integration, not affiliated with Growatt. Use at your own
-risk.
+---
+
+## Українською
+
+Це fork інтеграції [davidhdz/ha_growatt_vita](https://github.com/davidhdz/ha_growatt_vita),
+переробений під **Growatt Infinity 2000 Pro**:
+
+- протокол **v5** (XOR зі словом «Growatt», GATT `FF02` повертає `GRT3`);
+- **додаткова батарея**: заряд, температура, потужність, час роботи окремо і
+  загальний (збігається з додатком);
+- повзунок **ліміту зарядки від мережі** (регістр 44);
+- виправлено вимкнення виходів (раніше записувалось значення «увімкнено»);
+- повторні спроби зв'язку, щоб короткий збій не робив сенсори `unavailable`.
+
+Установка: HACS → Custom repositories → цей репозиторій, категорія Integration.
+Рекомендується ESP32 як Bluetooth-проксі (потрібен MTU ≈ 500). Станція приймає
+лише одне BLE-підключення, тож закривайте додаток Growatt. Домен лишається
+`growatt_vita`, тому не ставте разом з оригіналом.

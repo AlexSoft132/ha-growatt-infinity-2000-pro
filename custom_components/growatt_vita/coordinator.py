@@ -27,6 +27,14 @@ _LOGGER = logging.getLogger(__name__)
 MAIN_BLOCK_START = 0
 MAIN_BLOCK_COUNT = 125
 
+# Holding register with the AC charging power limit, in watts.
+CHARGE_LIMIT_REGISTER = 44
+
+# A BLE link can drop for a moment; reconnect and retry before marking the
+# entities unavailable.
+READ_ATTEMPTS = 3
+RETRY_DELAY_SECONDS = 2.0
+
 
 def _extract(regs: list[int], desc: SensorDescription) -> float | None:
     if desc.register + desc.word_count > len(regs):
@@ -61,13 +69,34 @@ class GrowattVitaCoordinator(DataUpdateCoordinator[dict[str, float | bool | None
         self._client = GrowattVitaClient(hass, address)
 
     async def _async_update_data(self) -> dict[str, float | bool | None]:
-        try:
-            regs = await self._client.async_read_all()
-        except Exception as err:  # noqa: BLE001
-            await self._client.async_disconnect()
-            raise UpdateFailed(f"BLE read failed: {err}") from err
+        regs: list[int] | None = None
+        last_err: Exception | None = None
+        for attempt in range(1, READ_ATTEMPTS + 1):
+            try:
+                regs = await self._client.async_read_all()
+                break
+            except Exception as err:  # noqa: BLE001
+                last_err = err
+                _LOGGER.debug(
+                    "BLE read attempt %d/%d failed: %r", attempt, READ_ATTEMPTS, err
+                )
+                await self._client.async_disconnect()
+                if attempt < READ_ATTEMPTS:
+                    await asyncio.sleep(RETRY_DELAY_SECONDS)
+        if regs is None:
+            raise UpdateFailed(f"BLE read failed: {last_err!r}") from last_err
 
         data: dict[str, float | bool | None] = {}
+
+        # AC charging power limit (holding register 44, watts). Failure to read
+        # it must not make the whole update fail; keep the previous value.
+        try:
+            holding = await self._client.async_read_holding(CHARGE_LIMIT_REGISTER, 1)
+            data["charge_limit"] = float(holding[0])
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Charge limit read failed: %r", err)
+            data["charge_limit"] = (self.data or {}).get("charge_limit")
+
         for desc in SENSORS:
             data[desc.key] = _extract(regs, desc)
 
@@ -85,10 +114,10 @@ class GrowattVitaCoordinator(DataUpdateCoordinator[dict[str, float | bool | None
         return data
 
     async def async_switch_set(self, desc: SwitchDescription, turn_on: bool) -> None:
-        """Toggle the output if needed, then refresh.
+        """Set the output if needed, then refresh.
 
-        The device toggles on any FC6 write, so the current state is read first
-        and the write is skipped when it already matches ``turn_on``.
+        The current state is read first and the write is skipped when it
+        already matches ``turn_on``.
         """
         wrote = await self._client.async_set_switch(
             desc.register, desc.on_value, desc.state_register, turn_on
@@ -97,9 +126,17 @@ class GrowattVitaCoordinator(DataUpdateCoordinator[dict[str, float | bool | None
             self.data[desc.key] = turn_on
             self.async_set_updated_data(self.data)
         if wrote:
-            # The state register only reflects the toggle after ~2 s; refresh
+            # The state register only reflects the change after ~2 s; refresh
             # too early and the stale value would overwrite the optimistic one.
             await asyncio.sleep(SWITCH_SETTLE_SECONDS)
+        await self.async_request_refresh()
+
+    async def async_set_charge_limit(self, watts: int) -> None:
+        """Write the AC charging power limit (FC6, holding register 44)."""
+        await self._client.async_write_register(CHARGE_LIMIT_REGISTER, int(watts))
+        if self.data is not None:
+            self.data["charge_limit"] = float(watts)
+            self.async_set_updated_data(self.data)
         await self.async_request_refresh()
 
     async def async_shutdown(self) -> None:

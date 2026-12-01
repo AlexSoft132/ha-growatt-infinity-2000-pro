@@ -12,6 +12,7 @@ from .coordinator import GrowattVitaCoordinator
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.SWITCH,
+    Platform.NUMBER,
 ]
 
 GrowattVitaConfigEntry = ConfigEntry[GrowattVitaCoordinator]

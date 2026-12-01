@@ -1,21 +1,21 @@
 {
   "domain": "growatt_vita",
-  "name": "Growatt Portable Power Station (BLE)",
+  "name": "Growatt Infinity 2000 Pro (BLE)",
   "bluetooth": [
     {
       "manufacturer_id": 14919
     }
   ],
-  "codeowners": ["@davidhdz"],
+  "codeowners": ["@AlexSoft132"],
   "config_flow": true,
   "dependencies": ["bluetooth"],
-  "documentation": "https://github.com/davidhdz/ha_growatt_vita",
+  "documentation": "https://github.com/AlexSoft132/ha-growatt-infinity-2000-pro",
   "integration_type": "device",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/davidhdz/ha_growatt_vita/issues",
+  "issue_tracker": "https://github.com/AlexSoft132/ha-growatt-infinity-2000-pro/issues",
   "requirements": [
     "bleak>=0.21",
     "bleak-retry-connector>=3.5"
   ],
-  "version": "0.2.1"
+  "version": "0.3.0"
 }

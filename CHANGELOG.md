@@ -2,6 +2,32 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.0] - 2026-12-01
+
+Fork of davidhdz/ha_growatt_vita 0.2.1 for the Growatt INFINITY 2000 PRO.
+
+### Added
+
+- Protocol **v5** (header `0001 0005`, payload XOR-masked with `"Growatt"`,
+  key-request token), selected by `PROTOCOL = 5`. v7 code is kept.
+- Expansion battery sensors: SoC (reg 189), temperature (192), output power
+  (191), remaining runtime (204), plus total remaining runtime (39).
+- Inferred time-to-full sensors (regs 30, 203, 38) and battery voltage (17).
+- `number` platform: AC charging power limit (holding register 44, FC6).
+- Holding-register reads (FC3) in the BLE client.
+- `FrameAssembler` for replies split over several notifications.
+
+### Changed
+
+- Remaining runtime is now named "Main battery remaining runtime" (reg 31).
+- Polling retries up to 3 times (with reconnect) before marking entities
+  unavailable.
+
+### Fixed
+
+- Switching an output off wrote the "on" value, so the output turned back on.
+  Off now writes `0`.
+
 ## [0.2.1] - 2026-10-30
 
 ### Added
