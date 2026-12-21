@@ -29,6 +29,9 @@ from .protocol import (
 
 _LOGGER = logging.getLogger(__name__)
 
+# How long to wait for the station to appear in BLE advertisements.
+DEVICE_WAIT_SECONDS = 10
+
 
 class GrowattVitaClient:
     """Persistent BLE connection with a handshake and frame queue."""
@@ -51,9 +54,16 @@ class GrowattVitaClient:
             self._queue.put_nowait(frame)
 
     async def _connect(self) -> None:
-        ble_device = bluetooth.async_ble_device_from_address(
-            self._hass, self._address, connectable=True
-        )
+        ble_device = None
+        # The station (or the proxy) may be briefly invisible; give it a few
+        # seconds to show up in the advertisements before giving up.
+        for _ in range(DEVICE_WAIT_SECONDS):
+            ble_device = bluetooth.async_ble_device_from_address(
+                self._hass, self._address, connectable=True
+            )
+            if ble_device is not None:
+                break
+            await asyncio.sleep(1)
         if ble_device is None:
             raise RuntimeError(f"Device {self._address} not found")
         self._client = await establish_connection(

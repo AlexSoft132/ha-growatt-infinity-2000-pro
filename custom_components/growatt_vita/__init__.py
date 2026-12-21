@@ -21,7 +21,10 @@ GrowattVitaConfigEntry = ConfigEntry[GrowattVitaCoordinator]
 async def async_setup_entry(hass: HomeAssistant, entry: GrowattVitaConfigEntry) -> bool:
     """Set up Growatt Power Station from a config entry."""
     coordinator = GrowattVitaCoordinator(hass, entry.data["address"])
-    await coordinator.async_config_entry_first_refresh()
+    # Do not fail the setup when the station is not reachable right now: keep
+    # the entry loaded so the coordinator keeps polling and the entities come
+    # back by themselves as soon as the station is visible over BLE again.
+    await coordinator.async_refresh()
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

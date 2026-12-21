@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [Unreleased]
+
+### Changed
+
+- The config entry no longer goes into `setup_retry` when the station is not
+  reachable at startup: it stays loaded and the entities recover on their own.
+- Wait up to 10 s for the station to appear in BLE advertisements before
+  failing a read ("Device not found").
+- After 5 failed updates in a row polling slows to 60 s until the station
+  answers again (logged at INFO on reconnect).
+
 ## [0.3.0] - 2026-12-01
 
 Fork of davidhdz/ha_growatt_vita 0.2.1 for the Growatt INFINITY 2000 PRO.

@@ -35,6 +35,11 @@ CHARGE_LIMIT_REGISTER = 44
 READ_ATTEMPTS = 3
 RETRY_DELAY_SECONDS = 2.0
 
+# After this many failed updates in a row, poll less often (the station is
+# probably occupied by the phone app or out of range) until it answers again.
+SLOW_AFTER_FAILURES = 5
+SLOW_POLL_INTERVAL = 60
+
 
 def _extract(regs: list[int], desc: SensorDescription) -> float | None:
     if desc.register + desc.word_count > len(regs):
@@ -67,6 +72,7 @@ class GrowattVitaCoordinator(DataUpdateCoordinator[dict[str, float | bool | None
         )
         self.address = address
         self._client = GrowattVitaClient(hass, address)
+        self._failures = 0
 
     async def _async_update_data(self) -> dict[str, float | bool | None]:
         regs: list[int] | None = None
@@ -84,7 +90,15 @@ class GrowattVitaCoordinator(DataUpdateCoordinator[dict[str, float | bool | None
                 if attempt < READ_ATTEMPTS:
                     await asyncio.sleep(RETRY_DELAY_SECONDS)
         if regs is None:
+            self._failures += 1
+            if self._failures == SLOW_AFTER_FAILURES:
+                self.update_interval = timedelta(seconds=SLOW_POLL_INTERVAL)
             raise UpdateFailed(f"BLE read failed: {last_err!r}") from last_err
+
+        if self._failures:
+            _LOGGER.info("Growatt %s reconnected after %d failed updates", self.address, self._failures)
+            self._failures = 0
+            self.update_interval = timedelta(seconds=DEFAULT_POLL_INTERVAL)
 
         data: dict[str, float | bool | None] = {}
 
